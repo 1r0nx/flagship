@@ -669,7 +669,6 @@ class Flagship(App):
         self.filter_mode = "all"
         self.sort_mode = "category"
         self.search = ""
-        self._session_solved: set[int] = set()  # solved during this session: stay visible under "unsolved"
         self.collapsed_cats: set[str] = set()  # collapsed categories (default = expanded)
         self.bookmarked: set[int] = set()  # challenge ids pinned with `b`, persisted
         self._building = False                  # re-entrancy guard while the tree is being rebuilt
@@ -1843,9 +1842,6 @@ class Flagship(App):
                 self._detail_cache[int(c["id"])] = c["_detail"]
         self.challenges = challenges
         self._cc_map = None  # categories may have changed: rebuild the colour map lazily
-        if not self._first_sync:  # newly solved: keep it visible under the "unsolved" filter
-            self._session_solved |= {int(c["id"]) for c in challenges
-                                     if c.get("solved") and int(c["id"]) not in prev_solved}
         # only rebuild the tree if the display really changes (otherwise the cursor would jump on poll)
         self._refresh_tree_if_changed()
         self._render_stats()
@@ -1946,7 +1942,7 @@ class Flagship(App):
     def _passes_filter(self, c: dict) -> bool:
         """Status filter (`f`): all / unsolved / solved / bookmarked."""
         if self.filter_mode == "unsolved":
-            return not c.get("solved") or int(c.get("id", -1)) in self._session_solved
+            return not c.get("solved")
         if self.filter_mode == "solved":
             return bool(c.get("solved"))
         if self.filter_mode == "bookmarked":
@@ -2199,7 +2195,6 @@ class Flagship(App):
 
     def action_cycle_filter(self) -> None:
         self.filter_mode = FILTERS[(FILTERS.index(self.filter_mode) + 1) % len(FILTERS)]
-        self._session_solved.clear()
         self.notify(f"🔍 Filter: {FILTER_LABEL[self.filter_mode]}", timeout=3)
         self._apply_view()
 
@@ -2671,7 +2666,6 @@ class Flagship(App):
                 # authoritative (and fixes it if others solved concurrently).
                 if isinstance(c.get("solves"), int):
                     c["solves"] += 1
-        self._session_solved.add(cid)
         self._tree_sig = None  # force a rebuild so the new state shows immediately
         # name the solved challenge in the log/toast (not just the server's "Correct")
         extra = f" — {message}" if message and message.strip().lower() != "correct" else ""

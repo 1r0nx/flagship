@@ -155,6 +155,28 @@ def test_correct_flag_submission_marks_solved_and_writes_flag_file(seeded, base_
     run(scenario())
 
 
+def test_solved_challenge_leaves_unsolved_filter_at_once(seeded, base_dir, tmp_path):
+    cfg = make_cfg(seeded.url, base_dir, tmp_path)
+
+    async def scenario():
+        app = tui.Flagship(cfg)
+        async with app.run_test(size=(170, 55)) as pilot:
+            await settle(app, pilot)
+            await pilot.press("f")  # filter: unsolved
+            assert [leaf["name"] for leaf in leaves(app)] == ["Alpha", "Gamma"]
+            app.selected = next(leaf for leaf in leaves(app) if leaf["name"] == "Alpha")
+            app.query_one("#flag").value = "HLB{alpha}"
+            app.query_one("#flag").post_message(tui.Input.Submitted(app.query_one("#flag"), "HLB{alpha}"))
+            # wait on the visible result, not on workers: the list worker is exclusive and may be
+            # cancelled by a poll, which makes wait_for_complete() raise WorkerCancelled
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if [leaf["name"] for leaf in leaves(app)] == ["Gamma"]:
+                    break
+            assert [leaf["name"] for leaf in leaves(app)] == ["Gamma"]  # Alpha is solved: gone from unsolved
+    run(scenario())
+
+
 def test_wrong_flag_is_remembered_and_not_resent(seeded, base_dir, tmp_path):
     cfg = make_cfg(seeded.url, base_dir, tmp_path)
 
